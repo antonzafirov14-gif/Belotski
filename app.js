@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import * as E from './engine.js?v=202612052311';
-import * as BOT from './bot.js?v=202612052311';
+import * as E from './engine.js?v=202612052314';
+import * as BOT from './bot.js?v=202612052314';
 
 const SB_URL = 'https://tkusahzdmgwdcsrwtzfp.supabase.co';
 const SB_KEY = 'sb_publishable_DSgLIXJKAHC9FZ7_szMrGQ_r-zf3kub';
@@ -139,6 +139,20 @@ function scheduleBots() {
     return;
   }
   const seat = G.seats[st.turn];
+  // a human with nothing to say but "pass" is skipped automatically
+  if (!seat?.bot && st.phase === 'bidding') {
+    const lb = E.legalBids(st, st.turn);
+    if (lb.length === 1 && lb[0] === 'pass') {
+      const turn = st.turn, hand = st.handNo;
+      botTimer = setTimeout(() => {
+        if (st.phase !== 'bidding' || st.turn !== turn || st.handNo !== hand) return;
+        try { E.bid(st, turn, 'pass'); } catch {}
+        if (st.phase === 'redeal') { handleAct('bot', { type: 'noop' }); return; }
+        pushState(); scheduleBots();
+      }, 700);
+    }
+    return;
+  }
   if (!seat?.bot) return;
   let delay = st.phase === 'bidding' ? 800 : 750;
   if (st.phase === 'playing' && !st.trick.length && st.lastTrick && Date.now() - st.lastTrick.at < 1700) delay = 1850;
