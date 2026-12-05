@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import * as E from './engine.js?v=202612052314';
-import * as BOT from './bot.js?v=202612052314';
+import * as E from './engine.js?v=202612052316';
+import * as BOT from './bot.js?v=202612052316';
 
 const SB_URL = 'https://tkusahzdmgwdcsrwtzfp.supabase.co';
 const SB_KEY = 'sb_publishable_DSgLIXJKAHC9FZ7_szMrGQ_r-zf3kub';
@@ -159,7 +159,7 @@ function scheduleBots() {
   botTimer = setTimeout(() => {
     try {
       if (st.phase === 'bidding') E.bid(st, st.turn, BOT.chooseBid(st, st.turn));
-      else if (E.canClaim(st, st.turn) && E.claimIsValid(st, st.turn)) E.claim(st, st.turn);
+      else if (E.canClaim(st, st.turn) && st.hands[st.turn].length >= 2 && E.claimIsValid(st, st.turn)) E.claim(st, st.turn);
       else E.play(st, st.turn, BOT.chooseCard(st, st.turn));
     } catch (e) { console.warn('bot', e); }
     if (st.phase === 'redeal') { handleAct('bot', { type: 'noop' }); return; }
@@ -544,7 +544,7 @@ function afterRender(st, ms) {
 // the claim button only shows when the player is guaranteed to take every remaining trick
 const claimCache = new Map();
 function canSurelyClaim(st, ms) {
-  if (ms < 0 || !E.canClaim(st, ms)) return false;
+  if (ms < 0 || !E.canClaim(st, ms) || st.hands[ms].length < 2) return false; // pointless on the last card
   const key = st.handNo + ':' + st.trickNo + ':' + ms + ':' + st.hands[ms].join(',');
   if (!claimCache.has(key)) {
     // check after the frame is drawn so the table never stutters, then redraw if the button should show
