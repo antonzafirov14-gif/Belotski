@@ -248,6 +248,7 @@ function renderLobby() {
 }
 
 function renderGame() {
+  sayEvents();
   const st = G.st, seats = G.seats, ms = mySeat(), vs = viewSeat();
   const myTeam = vs % 2;
   const now = Date.now();
@@ -331,7 +332,7 @@ function renderGame() {
       <div class="score"><small>Вие</small><b>${theirScore}</b></div>
     </div>
     <div class="table-wrap"><div class="felt"></div>${seatHtml}${myBubble}<div class="trick">${trick}</div>${showGone ? '' : overlay(st, seats, myTeam, ms)}</div>
-    <div class="status">${status}<button class="soundbtn" data-act="sound" aria-label="Звук">${soundOn ? 'Звук: вкл.' : 'Звук: изкл.'}</button>${ms >= 0 && st.hands ? `<button class="sortbtn" data-act="sort" title="Подреди картите">⇅ ${SORT_MODES[sortMode]}</button>` : ''}</div>
+    <div class="status">${status}<button class="soundbtn" data-act="sound" aria-label="Звук">${SOUND_LABEL[soundMode]}</button>${ms >= 0 && st.hands ? `<button class="sortbtn" data-act="sort" title="Подреди картите">⇅ ${SORT_MODES[sortMode]}</button>` : ''}</div>
     ${bidPanel}
     <div class="hand">${handHtml}</div>`;
   if (st.phase !== 'playing' || st.turn !== ms) ui.sel = null;
@@ -351,10 +352,42 @@ function anchor(p) {
   return { x: t.left, y: t.top };
 }
 let noiseBuf;
-let soundOn = store.get('belotSound') !== 'off';
+let soundMode = store.get('belotSoundMode') || (store.get('belotSound') === 'off' ? 'off' : 'all');
+const SOUND_LABEL = { all: 'Звук: всичко', voice: 'Звук: само глас', off: 'Звук: изкл.' };
+// ---- voice for announcements ----
+const hasSpeech = 'speechSynthesis' in window;
+let bgVoice = null, speechPrimed = false, speechUnlocked = false;
+const spoken = new Set();
+function pickVoice() { try { bgVoice = speechSynthesis.getVoices().find(v => /^bg/i.test(v.lang)) || null; } catch {} }
+if (hasSpeech) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(text) {
+  if (soundMode === 'off' || !hasSpeech) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text.replace(/!/g, '').replace(/–.*/, ''));
+    u.lang = 'bg-BG'; if (bgVoice) u.voice = bgVoice; u.rate = 1.05; u.volume = 1;
+    speechSynthesis.speak(u);
+  } catch {}
+}
+function sayEvents() {
+  const evs = G?.st?.events || [];
+  const key = e => e.seat + '|' + e.text + '|' + e.at;
+  if (!speechPrimed) { evs.forEach(e => spoken.add(key(e))); speechPrimed = true; return; }
+  for (const e of evs) {
+    const k = key(e);
+    if (spoken.has(k)) continue;
+    spoken.add(k);
+    if (e.text === 'Пас') continue;
+    speak(e.text);
+  }
+}
+document.addEventListener('pointerdown', () => {
+  if (speechUnlocked || !hasSpeech) return;
+  speechUnlocked = true;
+  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {}
+}, { capture: true });
 // soft paper-like card sounds: filtered noise only, no tones
 function cardNoise(vol, dur, lo, hi) {
-  if (!soundOn) return;
+  if (soundMode !== 'all') return;
   try {
     actx = actx || new AudioContext();
     if (actx.state === 'suspended') actx.resume();
@@ -384,6 +417,7 @@ function runDeal(st, first) {
   });
   const from = anchor(rel(st.dealer));
   const myTimes = [];
+  swish(0.035, 0.3);
   order.forEach(({ seat, round }, i) => {
     const delay = i * 48 + round * 160;
     const to = anchor(rel(seat));
@@ -399,7 +433,6 @@ function runDeal(st, first) {
       { transform: `translate(calc(-50% + ${to.x - from.x}px), calc(-50% + ${to.y - from.y}px)) rotate(${spin}deg) scale(.85)`, opacity: 0 },
     ], { duration: 430, delay, easing: 'cubic-bezier(.3,.75,.35,1)', fill: 'both' });
     a.onfinish = () => el.remove();
-    setTimeout(() => swish(0.025, 0.06), delay + 40);
     if (seat === viewSeat()) myTimes.push(delay + 360);
   });
   return myTimes;
@@ -417,7 +450,7 @@ function afterRender(st, ms) {
       const from = seat === ms && ui.fromRect ? center(ui.fromRect) : anchor(rel(seat));
       ui.fly[c] = { t: now, from };
       if (seat === ms) ui.fromRect = null;
-      swish(0.05, 0.16); setTimeout(thud, 280);
+      swish(0.04, 0.14);
     }
   }
   ui.prevTrick = new Set(tcs.map(el => el.dataset.c));
@@ -482,7 +515,7 @@ function afterRender(st, ms) {
   const lt = st.lastTrick;
   if (lt && tcs.some(el => el.classList.contains('gone'))) {
     ui.collected = ui.collected || new Set();
-    if (!ui.collected.has(lt.at)) { ui.collected.add(lt.at); setTimeout(() => swish(0.045, 0.22), Math.max(0, COLLECT * 0.66 - (now - lt.at))); }
+    ui.collected.add(lt.at);
   }
 }
 
@@ -543,7 +576,7 @@ $app.addEventListener('click', e => {
     else navigator.clipboard?.writeText(link).then(() => toast('Линкът е копиран'));
     return;
   }
-  if (act === 'sound') { soundOn = !soundOn; store.set('belotSound', soundOn ? 'on' : 'off'); if (soundOn) swish(0.05, 0.16); return render(); }
+  if (act === 'sound') { soundMode = { all: 'voice', voice: 'off', off: 'all' }[soundMode]; store.set('belotSoundMode', soundMode); if (soundMode === 'all') swish(0.04, 0.14); if (soundMode !== 'off') speak('Звукът е включен'); else if (hasSpeech) speechSynthesis.cancel(); return render(); }
   if (act === 'sort') { sortMode = sortMode === 'suits' ? 'power' : 'suits'; store.set('belotSort', sortMode); ui.dealtKey = (G?.st.handNo) + ':' + (G?.st.hands?.[mySeat()]?.length); return render(); }
   if (act === 'sit') return send({ type: 'sit', seat: +el.dataset.seat, name: me.name });
   if (act === 'stand') return send({ type: 'stand' });
