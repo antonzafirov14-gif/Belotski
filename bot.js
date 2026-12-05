@@ -1,5 +1,5 @@
 // Simple but sensible belot bot: hand-strength bidding, trump pulling, partner awareness, card memory.
-import * as E from './engine.js?v=202612052319';
+import * as E from './engine.js?v=202612052336';
 const { rank, suit, team, isTrump, cardPoints, SUITS, BIDS } = E;
 const TRUMP_ORDER = ['7', '8', 'Q', 'K', '10', 'A', '9', 'J'];
 const PLAIN_ORDER = ['7', '8', '9', 'J', 'Q', 'K', '10', 'A'];
@@ -47,6 +47,9 @@ export function chooseBid(st, seat) {
   opts.push({ b: 'AT', v: atScore(hand) - 5.2 });
   opts.push({ b: 'NT', v: ntScore(hand) - 5.2 });
   const partnerHas = c && team(c.seat) === team(seat);
+  // near the end (someone above 130) taking the game usually decides it, so bid a bit bolder
+  const endgame = Math.max(...(st.score || [0, 0])) >= 130 ? 0.8 : 0;
+  for (const o of opts) o.v += endgame;
   const ok = opts.filter(o => legal.includes(o.b) && o.v >= (partnerHas ? 1.5 : 0)).sort((a, b) => b.v - a.v);
   return ok.length ? ok[0].b : 'pass';
 }
