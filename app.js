@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import * as E from './engine.js?v=202612052316';
-import * as BOT from './bot.js?v=202612052316';
+import * as E from './engine.js?v=202612052318';
+import * as BOT from './bot.js?v=202612052318';
 
 const SB_URL = 'https://tkusahzdmgwdcsrwtzfp.supabase.co';
 const SB_KEY = 'sb_publishable_DSgLIXJKAHC9FZ7_szMrGQ_r-zf3kub';
@@ -583,6 +583,9 @@ function overlay(st, seats, myTeam, ms) {
     ${row('Взятки', r.trickPts)}${row('Анонси', r.decl)}${row('Белот', r.belot)}${r.capot >= 0 ? row('Капо', capot) : ''}
     <tr class="tot"><td>Точки</td><td>+${r.gp[T]}</td><td>+${r.gp[O]}</td></tr>
     <tr class="tot"><td>Общо</td><td>${st.score[T]}</td><td>${st.score[O]}</td></tr></table>`;
+  if (r.declList?.length) {
+    body += `<div class="decls">${r.declList.map(d => `<div class="${d.counted ? 'ok' : 'no'}">${esc(seats[d.seat]?.name || '')}: ${esc(d.name)} (${d.pts}) ${d.counted ? '✓' : '– не се брои: ' + esc(d.why)}</div>`).join('')}${r.outcome === 'inside' || r.outcome === 'claimFail' ? '<div class="no">Обявилите са вътре, затова всички точки, и анонсите, отиват при другия отбор.</div>' : ''}</div>`;
+  }
   if (r.claim) body = `<div class="claimcards">${r.claim.cards.map(c => `<img src="${CARD_URL(c)}" alt="${c}">`).join('')}</div>` + body;
   if (st.phase === 'gameOver') {
     const won = st.winner === T;

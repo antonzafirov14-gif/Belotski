@@ -312,11 +312,16 @@ export function resolveDeclarations(decl) {
   }
   const seqWin = seqBest[0] === seqBest[1] ? -1 : seqBest[0] > seqBest[1] ? 0 : 1;
   const carreWin = carreBest[0] === carreBest[1] ? -1 : carreBest[0] > carreBest[1] ? 0 : 1;
+  const list = [];
   for (let s = 0; s < 4; s++) for (const d of decl[s]) {
     const t = team(s);
-    if (d.kind === 'seq' && t === seqWin) pts[t] += d.pts;
-    if (d.kind === 'carre' && t === carreWin) pts[t] += d.pts;
+    const win = d.kind === 'seq' ? seqWin : carreWin;
+    const counted = t === win;
+    if (counted) pts[t] += d.pts;
+    list.push({ seat: s, name: d.name, pts: d.pts, counted,
+      why: counted ? '' : win === -1 ? (d.kind === 'seq' ? 'равни поредици, никой не взима' : 'равни карета') : (d.kind === 'seq' ? 'другият отбор има по-голяма поредица' : 'другият отбор има по-силно каре') });
   }
+  resolveDeclarations.last = list;
   return pts;
 }
 
@@ -330,6 +335,7 @@ export function scoreHand(st) {
   const b = st.contract.bid;
   const ct = team(st.contract.seat), ot = 1 - ct;
   const decl = resolveDeclarations(st.decl);
+  const declList = resolveDeclarations.last || [];
   const capot = st.tricksWon[0] === 8 ? 0 : st.tricksWon[1] === 8 ? 1 : -1;
   const raw = [0, 1].map(t => st.trickPts[t] + decl[t] + st.belot[t] + (capot === t ? 90 : 0));
   const mulNT = b === 'NT' ? 2 : 1;
@@ -362,7 +368,7 @@ export function scoreHand(st) {
   const carriedHang = st.hanging && gp[0] === gp[1] ? st.hanging : 0;
   st.hanging = hangGP + carriedHang;
   st.score = [st.score[0] + gp[0], st.score[1] + gp[1]];
-  st.result = { trickPts: st.trickPts, decl, belot: st.belot, capot, raw: r, final, gp, outcome, contract: st.contract, claim: st.claim };
+  st.result = { trickPts: st.trickPts, decl, belot: st.belot, capot, raw: r, final, gp, outcome, contract: st.contract, claim: st.claim, declList };
   st.history.push({ handNo: st.handNo, gp, contract: st.contract, outcome });
   st.phase = 'handEnd';
   if ((st.score[0] >= 151 || st.score[1] >= 151) && st.score[0] !== st.score[1]) {
