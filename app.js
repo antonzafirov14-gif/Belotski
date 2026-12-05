@@ -331,7 +331,7 @@ function renderGame() {
       <div class="score"><small>Вие</small><b>${theirScore}</b></div>
     </div>
     <div class="table-wrap"><div class="felt"></div>${seatHtml}${myBubble}<div class="trick">${trick}</div>${showGone ? '' : overlay(st, seats, myTeam, ms)}</div>
-    <div class="status">${status}${ms >= 0 && st.hands ? `<button class="sortbtn" data-act="sort" title="Подреди картите">⇅ ${SORT_MODES[sortMode]}</button>` : ''}</div>
+    <div class="status">${status}<button class="soundbtn" data-act="sound" aria-label="Звук">${soundOn ? 'Звук: вкл.' : 'Звук: изкл.'}</button>${ms >= 0 && st.hands ? `<button class="sortbtn" data-act="sort" title="Подреди картите">⇅ ${SORT_MODES[sortMode]}</button>` : ''}</div>
     ${bidPanel}
     <div class="hand">${handHtml}</div>`;
   if (st.phase !== 'playing' || st.turn !== ms) ui.sel = null;
@@ -351,19 +351,29 @@ function anchor(p) {
   return { x: t.left, y: t.top };
 }
 let noiseBuf;
-function swish(vol = 0.22, dur = 0.14) {
+let soundOn = store.get('belotSound') !== 'off';
+// soft paper-like card sounds: filtered noise only, no tones
+function cardNoise(vol, dur, lo, hi) {
+  if (!soundOn) return;
   try {
     actx = actx || new AudioContext();
+    if (actx.state === 'suspended') actx.resume();
     const t = actx.currentTime;
-    if (!noiseBuf) { noiseBuf = actx.createBuffer(1, actx.sampleRate * 0.4, actx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    if (!noiseBuf) { noiseBuf = actx.createBuffer(1, actx.sampleRate * 0.5, actx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.6; }
     const src = actx.createBufferSource(); src.buffer = noiseBuf;
-    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.9;
-    f.frequency.setValueAtTime(3200, t); f.frequency.exponentialRampToValueAtTime(800, t + dur);
-    const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(actx.destination); src.start(t); src.stop(t + dur + 0.03);
+    src.playbackRate.value = 0.9 + Math.random() * 0.2;
+    const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = lo;
+    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = hi;
+    const g = actx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + Math.min(0.02, dur / 3));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(hp).connect(lp).connect(g).connect(actx.destination);
+    src.start(t, Math.random() * 0.2); src.stop(t + dur + 0.02);
   } catch {}
 }
-const thud = () => { tick(150); swish(0.12, 0.06); };
+const swish = (vol = 0.05, dur = 0.12) => cardNoise(vol, dur, 2200, 7500);   // card sliding
+const thud = () => cardNoise(0.035, 0.035, 1500, 5000);                       // card touching the felt
 const tcw = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tcw')) || 62;
 
 function runDeal(st, first) {
@@ -389,7 +399,7 @@ function runDeal(st, first) {
       { transform: `translate(calc(-50% + ${to.x - from.x}px), calc(-50% + ${to.y - from.y}px)) rotate(${spin}deg) scale(.85)`, opacity: 0 },
     ], { duration: 430, delay, easing: 'cubic-bezier(.3,.75,.35,1)', fill: 'both' });
     a.onfinish = () => el.remove();
-    setTimeout(() => swish(0.07, 0.08), delay + 40);
+    setTimeout(() => swish(0.025, 0.06), delay + 40);
     if (seat === viewSeat()) myTimes.push(delay + 360);
   });
   return myTimes;
@@ -407,7 +417,7 @@ function afterRender(st, ms) {
       const from = seat === ms && ui.fromRect ? center(ui.fromRect) : anchor(rel(seat));
       ui.fly[c] = { t: now, from };
       if (seat === ms) ui.fromRect = null;
-      swish(0.2, 0.13); setTimeout(thud, 230);
+      swish(0.05, 0.16); setTimeout(thud, 280);
     }
   }
   ui.prevTrick = new Set(tcs.map(el => el.dataset.c));
@@ -472,7 +482,7 @@ function afterRender(st, ms) {
   const lt = st.lastTrick;
   if (lt && tcs.some(el => el.classList.contains('gone'))) {
     ui.collected = ui.collected || new Set();
-    if (!ui.collected.has(lt.at)) { ui.collected.add(lt.at); setTimeout(() => swish(0.16, 0.3), Math.max(0, COLLECT * 0.66 - (now - lt.at))); }
+    if (!ui.collected.has(lt.at)) { ui.collected.add(lt.at); setTimeout(() => swish(0.045, 0.22), Math.max(0, COLLECT * 0.66 - (now - lt.at))); }
   }
 }
 
@@ -533,6 +543,7 @@ $app.addEventListener('click', e => {
     else navigator.clipboard?.writeText(link).then(() => toast('Линкът е копиран'));
     return;
   }
+  if (act === 'sound') { soundOn = !soundOn; store.set('belotSound', soundOn ? 'on' : 'off'); if (soundOn) swish(0.05, 0.16); return render(); }
   if (act === 'sort') { sortMode = sortMode === 'suits' ? 'power' : 'suits'; store.set('belotSort', sortMode); ui.dealtKey = (G?.st.handNo) + ':' + (G?.st.hands?.[mySeat()]?.length); return render(); }
   if (act === 'sit') return send({ type: 'sit', seat: +el.dataset.seat, name: me.name });
   if (act === 'stand') return send({ type: 'stand' });
