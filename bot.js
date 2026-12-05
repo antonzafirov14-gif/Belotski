@@ -1,5 +1,5 @@
 // Simple but sensible belot bot: hand-strength bidding, trump pulling, partner awareness, card memory.
-import * as E from './engine.js?v=202612052318';
+import * as E from './engine.js?v=202612052319';
 const { rank, suit, team, isTrump, cardPoints, SUITS, BIDS } = E;
 const TRUMP_ORDER = ['7', '8', 'Q', 'K', '10', 'A', '9', 'J'];
 const PLAIN_ORDER = ['7', '8', '9', 'J', 'Q', 'K', '10', 'A'];
@@ -43,9 +43,9 @@ export function chooseBid(st, seat) {
     if (hand.includes('J' + c.bid) && hand.includes('9' + c.bid) && suitScore(hand, c.bid) >= 7) return 'double';
   }
   const opts = [];
-  for (const s of SUITS) opts.push({ b: s, v: suitScore(hand, s) - 6 });
-  opts.push({ b: 'AT', v: atScore(hand) - 6.8 });
-  opts.push({ b: 'NT', v: ntScore(hand) - 6.8 });
+  for (const s of SUITS) opts.push({ b: s, v: suitScore(hand, s) - 4.5 });
+  opts.push({ b: 'AT', v: atScore(hand) - 5.2 });
+  opts.push({ b: 'NT', v: ntScore(hand) - 5.2 });
   const partnerHas = c && team(c.seat) === team(seat);
   const ok = opts.filter(o => legal.includes(o.b) && o.v >= (partnerHas ? 1.5 : 0)).sort((a, b) => b.v - a.v);
   return ok.length ? ok[0].b : 'pass';
