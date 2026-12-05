@@ -119,7 +119,7 @@ function handleAct(from, a) {
       case 'toLobby': if (from === me.id) G.st = E.newGame(0); break;
       case 'bid': if (s >= 0) E.bid(st, s, a.bid); break;
       case 'play': if (s >= 0) E.play(st, s, a.card); break;
-      case 'claim': if (s >= 0) E.claim(st, s); break;
+      case 'claim': if (s >= 0 && E.canClaim(st, s) && E.claimIsValid(st, s)) E.claim(st, s); break;
       case 'next': if (st.phase === 'handEnd' && s >= 0) E.nextHand(st); break;
     }
   } catch (e) { console.warn(e.message); }
@@ -145,7 +145,7 @@ function scheduleBots() {
   botTimer = setTimeout(() => {
     try {
       if (st.phase === 'bidding') E.bid(st, st.turn, BOT.chooseBid(st, st.turn));
-      else if (E.canClaim(st, st.turn) && st.trickNo >= 4 && E.claimIsValid(st, st.turn)) E.claim(st, st.turn);
+      else if (E.canClaim(st, st.turn) && E.claimIsValid(st, st.turn)) E.claim(st, st.turn);
       else E.play(st, st.turn, BOT.chooseCard(st, st.turn));
     } catch (e) { console.warn('bot', e); }
     if (st.phase === 'redeal') { handleAct('bot', { type: 'noop' }); return; }
@@ -305,9 +305,9 @@ function renderGame() {
     bidPanel = `<div class="bidpanel">${lb.filter(x => x !== 'pass').map(btn).join('')}${btn('pass')}</div>`;
   }
 
-  if (E.canClaim(st, ms) && !bidPanel) {
-    bidPanel = `<div class="bidpanel"><button class="claimb ${ui.claimArm ? 'armed' : ''}" data-act="claim">${ui.claimArm ? 'Сигурен ли си? Натисни пак' : 'Свалям'}</button></div>`;
-  } else ui.claimArm = false;
+  if (!bidPanel && canSurelyClaim(st, ms)) {
+    bidPanel = `<div class="bidpanel"><button class="claimb" data-act="claim">Свалям – взимам всичко</button></div>`;
+  }
 
   // hand
   let handHtml = '';
@@ -527,6 +527,20 @@ function afterRender(st, ms) {
   }
 }
 
+// the claim button only shows when the player is guaranteed to take every remaining trick
+const claimCache = new Map();
+function canSurelyClaim(st, ms) {
+  if (ms < 0 || !E.canClaim(st, ms)) return false;
+  const key = st.handNo + ':' + st.trickNo + ':' + ms + ':' + st.hands[ms].join(',');
+  if (!claimCache.has(key)) {
+    // check after the frame is drawn so the table never stutters, then redraw if the button should show
+    if (claimCache.size > 50) claimCache.clear();
+    claimCache.set(key, false);
+    setTimeout(() => { if (E.claimIsValid(st, ms)) { claimCache.set(key, true); render(); } }, 60);
+  }
+  return claimCache.get(key);
+}
+
 function bubbleFor(seat, now) {
   const e = [...(G.st.events || [])].reverse().find(x => x.seat === seat && now - x.at < 2600);
   if (!e) return '';
@@ -597,10 +611,7 @@ $app.addEventListener('click', e => {
   if (act === 'start') return send({ type: 'start' });
   if (act === 'toLobby') return send({ type: 'toLobby' });
   if (act === 'next') return send({ type: 'next' });
-  if (act === 'claim') {
-    if (!ui.claimArm) { ui.claimArm = true; clearTimeout(ui.claimTimer); ui.claimTimer = setTimeout(() => { ui.claimArm = false; render(); }, 3500); return render(); }
-    ui.claimArm = false; return send({ type: 'claim' });
-  }
+  if (act === 'claim') return send({ type: 'claim' });
   if (act === 'bid') return send({ type: 'bid', bid: el.dataset.bid });
   if (act === 'card') {
     const c = el.dataset.c, st = G.st, ms = mySeat();
