@@ -353,7 +353,9 @@ function anchor(p) {
 }
 let noiseBuf;
 let soundMode = store.get('belotSoundMode') || (store.get('belotSound') === 'off' ? 'off' : 'all');
-const SOUND_LABEL = { all: 'Звук: всичко', voice: 'Звук: само глас', off: 'Звук: изкл.' };
+const VOICE_ENABLED = false; // robotic system voice disabled until recorded voices are added
+if (soundMode === 'voice') soundMode = 'off';
+const SOUND_LABEL = { all: 'Звук: вкл.', voice: 'Звук: вкл.', off: 'Звук: изкл.' };
 // ---- voice for announcements ----
 const hasSpeech = 'speechSynthesis' in window;
 let bgVoice = null, speechPrimed = false, speechUnlocked = false;
@@ -361,7 +363,7 @@ const spoken = new Set();
 function pickVoice() { try { bgVoice = speechSynthesis.getVoices().find(v => /^bg/i.test(v.lang)) || null; } catch {} }
 if (hasSpeech) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 function speak(text) {
-  if (soundMode === 'off' || !hasSpeech) return;
+  if (!VOICE_ENABLED || soundMode === 'off' || !hasSpeech) return;
   try {
     const u = new SpeechSynthesisUtterance(text.replace(/!/g, '').replace(/–.*/, ''));
     u.lang = 'bg-BG'; if (bgVoice) u.voice = bgVoice; u.rate = 1.05; u.volume = 1;
@@ -576,7 +578,7 @@ $app.addEventListener('click', e => {
     else navigator.clipboard?.writeText(link).then(() => toast('Линкът е копиран'));
     return;
   }
-  if (act === 'sound') { soundMode = { all: 'voice', voice: 'off', off: 'all' }[soundMode]; store.set('belotSoundMode', soundMode); if (soundMode === 'all') swish(0.04, 0.14); if (soundMode !== 'off') speak('Звукът е включен'); else if (hasSpeech) speechSynthesis.cancel(); return render(); }
+  if (act === 'sound') { soundMode = soundMode === 'off' ? 'all' : 'off'; store.set('belotSoundMode', soundMode); if (soundMode === 'all') swish(0.04, 0.14); if (soundMode !== 'off') speak('Звукът е включен'); else if (hasSpeech) speechSynthesis.cancel(); return render(); }
   if (act === 'sort') { sortMode = sortMode === 'suits' ? 'power' : 'suits'; store.set('belotSort', sortMode); ui.dealtKey = (G?.st.handNo) + ':' + (G?.st.hands?.[mySeat()]?.length); return render(); }
   if (act === 'sit') return send({ type: 'sit', seat: +el.dataset.seat, name: me.name });
   if (act === 'stand') return send({ type: 'stand' });
