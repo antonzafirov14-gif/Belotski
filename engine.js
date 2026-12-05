@@ -210,7 +210,9 @@ export function play(st, seat, card) {
     if (d.length) ev(st, seat, d.map(x => x.name).join(', '));
   }
   // belot: K or Q of trump with its pair still in hand
-  if (b !== 'NT' && isTrump(card, b) && (rank(card) === 'K' || rank(card) === 'Q')) {
+  // in all-trumps belot only counts when played in the suit that was led (or when leading it)
+  const inLedSuit = !st.trick.length || suit(st.trick[0].card) === suit(card);
+  if (b !== 'NT' && isTrump(card, b) && (rank(card) === 'K' || rank(card) === 'Q') && (b !== 'AT' || inLedSuit)) {
     const pair = (rank(card) === 'K' ? 'Q' : 'K') + suit(card);
     if (hand.includes(pair)) { st.belot[team(seat)] += 20; ev(st, seat, 'Белот!'); }
   }

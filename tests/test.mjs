@@ -75,3 +75,18 @@ console.log('ok', games, 'games', hands, 'hands');
   assert.ok(st.result.gp[1] > 0);
   console.log('claim ok');
 }
+
+// belot in all trumps only in the led suit
+{
+  const base = () => ({ phase: 'playing', turn: 1, trickNo: 2, contract: { bid: 'AT', seat: 0, mult: 1 }, decl: [[], [], [], []], belot: [0, 0], trickPts: [0, 0], tricksWon: [0, 0], played: [], events: [] });
+  let st = base(); st.hands = [[], ['KS', 'QS', '7D'], [], []]; st.trick = [{ seat: 0, card: 'AH' }];
+  E.play(st, 1, 'KS'); // no hearts: discards K of spades -> no belot
+  assert.strictEqual(st.belot[1], 0);
+  st = base(); st.hands = [[], ['KS', 'QS', '7D'], [], []]; st.trick = [{ seat: 0, card: '7S' }];
+  E.play(st, 1, 'KS'); // follows spades -> belot
+  assert.strictEqual(st.belot[1], 20);
+  st = base(); st.hands = [[], ['KS', 'QS', '7D'], [], []]; st.trick = []; st.turn = 1;
+  E.play(st, 1, 'QS'); // leads spades -> belot
+  assert.strictEqual(st.belot[1], 20);
+  console.log('belot rule ok');
+}
