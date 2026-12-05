@@ -119,6 +119,7 @@ function handleAct(from, a) {
       case 'toLobby': if (from === me.id) G.st = E.newGame(0); break;
       case 'bid': if (s >= 0) E.bid(st, s, a.bid); break;
       case 'play': if (s >= 0) E.play(st, s, a.card); break;
+      case 'claim': if (s >= 0) E.claim(st, s); break;
       case 'next': if (st.phase === 'handEnd' && s >= 0) E.nextHand(st); break;
     }
   } catch (e) { console.warn(e.message); }
@@ -144,6 +145,7 @@ function scheduleBots() {
   botTimer = setTimeout(() => {
     try {
       if (st.phase === 'bidding') E.bid(st, st.turn, BOT.chooseBid(st, st.turn));
+      else if (E.canClaim(st, st.turn) && st.trickNo >= 4 && E.claimIsValid(st, st.turn)) E.claim(st, st.turn);
       else E.play(st, st.turn, BOT.chooseCard(st, st.turn));
     } catch (e) { console.warn('bot', e); }
     if (st.phase === 'redeal') { handleAct('bot', { type: 'noop' }); return; }
@@ -302,6 +304,10 @@ function renderGame() {
     };
     bidPanel = `<div class="bidpanel">${lb.filter(x => x !== 'pass').map(btn).join('')}${btn('pass')}</div>`;
   }
+
+  if (E.canClaim(st, ms) && !bidPanel) {
+    bidPanel = `<div class="bidpanel"><button class="claimb ${ui.claimArm ? 'armed' : ''}" data-act="claim">${ui.claimArm ? 'Сигурен ли си? Натисни пак' : 'Свалям'}</button></div>`;
+  } else ui.claimArm = false;
 
   // hand
   let handHtml = '';
@@ -538,6 +544,10 @@ function overlay(st, seats, myTeam, ms) {
   if (r.outcome === 'made') out = `${ct === T ? 'Изкарахме' : 'Изкараха'} ${E.BID_NAMES[st.contract.bid].toLowerCase()}`;
   else if (r.outcome === 'inside') out = ct === T ? 'Ние сме вътре!' : 'Те са вътре!';
   else out = 'Равни – точките висят';
+  if (r.claim) {
+    const nm = esc(seats[r.claim.seat]?.name || '');
+    out = r.claim.ok ? `${nm} свали картите и взе всичко` : `${nm} свали грешно, всички точки отиват при ${r.claim.seat % 2 === T ? 'тях' : 'нас'}`;
+  }
   if (r.capot >= 0) out += r.capot === T ? ' · Капо за нас!' : ' · Капо за тях!';
   const row = (label, a) => `<tr><td>${label}</td><td>${a[T]}</td><td>${a[O]}</td></tr>`;
   const capot = [0, 1].map(t => r.capot === t ? 90 : 0);
@@ -545,6 +555,7 @@ function overlay(st, seats, myTeam, ms) {
     ${row('Взятки', r.trickPts)}${row('Анонси', r.decl)}${row('Белот', r.belot)}${r.capot >= 0 ? row('Капо', capot) : ''}
     <tr class="tot"><td>Точки</td><td>+${r.gp[T]}</td><td>+${r.gp[O]}</td></tr>
     <tr class="tot"><td>Общо</td><td>${st.score[T]}</td><td>${st.score[O]}</td></tr></table>`;
+  if (r.claim) body = `<div class="claimcards">${r.claim.cards.map(c => `<img src="${CARD_URL(c)}" alt="${c}">`).join('')}</div>` + body;
   if (st.phase === 'gameOver') {
     const won = st.winner === T;
     return `<div class="overlay"><div class="panel"><h2>${won ? 'Победа!' : 'Загуба'}</h2><div class="out">${out}</div>${body}
@@ -586,6 +597,10 @@ $app.addEventListener('click', e => {
   if (act === 'start') return send({ type: 'start' });
   if (act === 'toLobby') return send({ type: 'toLobby' });
   if (act === 'next') return send({ type: 'next' });
+  if (act === 'claim') {
+    if (!ui.claimArm) { ui.claimArm = true; clearTimeout(ui.claimTimer); ui.claimTimer = setTimeout(() => { ui.claimArm = false; render(); }, 3500); return render(); }
+    ui.claimArm = false; return send({ type: 'claim' });
+  }
   if (act === 'bid') return send({ type: 'bid', bid: el.dataset.bid });
   if (act === 'card') {
     const c = el.dataset.c, st = G.st, ms = mySeat();

@@ -52,3 +52,26 @@ for (let g = 0; g < 300; g++) {
   games++;
 }
 console.log('ok', games, 'games', hands, 'hands');
+
+// claiming
+{
+  const mk = (hands, bid = 'H') => ({ phase: 'playing', turn: 0, trick: [], trickNo: 6, contract: { bid, seat: 0, mult: 1 }, hands, decl: [[], [], [], []], belot: [0, 0], trickPts: [100, 40], tricksWon: [4, 2], score: [0, 0], hanging: 0, history: [], events: [], played: [] });
+  // seat 0 holds the two top trumps: sure win
+  let st = mk([['JH', '9H'], ['7H', 'AS'], ['8C', 'KD'], ['7S', 'QD']]);
+  assert.strictEqual(E.claimIsValid(st, 0), true);
+  // seat 0 holds plain ace but seat 1 can trump: fails
+  st = mk([['AS', 'AC'], ['7H', '8D'], ['8C', 'KD'], ['7S', 'QD']]);
+  assert.strictEqual(E.claimIsValid(st, 0), false);
+  // valid claim gives remaining points to claimer
+  st = mk([['JH', '9H'], ['7H', 'AS'], ['8C', 'KD'], ['7S', 'QD']]);
+  E.claim(st, 0);
+  assert.strictEqual(st.result.claim.ok, true);
+  assert.strictEqual(st.trickPts[0], 100 + 20 + 14 + 0 + 11 + 0 + 4 + 0 + 3 + 10);
+  // wrong claim: everything to opponents
+  st = mk([['AS', 'AC'], ['7H', '8D'], ['8C', 'KD'], ['7S', 'QD']]);
+  E.claim(st, 0);
+  assert.strictEqual(st.result.outcome, 'claimFail');
+  assert.strictEqual(st.result.gp[0], 0);
+  assert.ok(st.result.gp[1] > 0);
+  console.log('claim ok');
+}

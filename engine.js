@@ -73,6 +73,8 @@ export function startHand(st, rng = Math.random) {
   st.lastTrick = null;
   st.result = null;
   st.played = [];
+  st.claim = null;
+  st.claimFail = null;
   return st;
 }
 
@@ -232,6 +234,68 @@ export function play(st, seat, card) {
   return st;
 }
 
+// ---------- claiming ("сваляне") ----------
+export function canClaim(st, seat) {
+  return st.phase === 'playing' && st.turn === seat && !st.trick.length && st.hands[seat].length > 0;
+}
+
+// true if the claimer, leading every trick, wins every remaining trick whatever the others play
+export function claimIsValid(st, seat) {
+  const b = st.contract.bid;
+  const T = team(seat);
+  let nodes = 0;
+  const memo = new Map();
+  function lead(hands) {
+    if (!hands[seat].length) return true;
+    const key = hands.map(h => [...h].sort().join(',')).join('|');
+    if (memo.has(key)) return memo.get(key);
+    if (++nodes > 200000) throw new Error('limit');
+    let ok = false;
+    for (const c of hands[seat]) {
+      if (respond(hands, [{ seat, card: c }], next(seat))) { ok = true; break; }
+    }
+    memo.set(key, ok);
+    return ok;
+  }
+  function respond(hands, trick, s) {
+    if (trick.length === 4) {
+      if (trickWinner(trick, b).seat !== seat) return false;
+      const used = new Set(trick.map(t => t.card));
+      return lead(hands.map(h => h.filter(c => !used.has(c))));
+    }
+    const legal = legalCards({ phase: 'playing', turn: s, hands, trick, contract: st.contract }, s);
+    const go = c => respond(hands, [...trick, { seat: s, card: c }], next(s));
+    return team(s) === T ? legal.some(go) : legal.every(go);
+  }
+  try { return lead(st.hands.map(h => [...h])); } catch { return false; }
+}
+
+export function claim(st, seat) {
+  if (!canClaim(st, seat)) throw new Error('cannot claim');
+  const b = st.contract.bid;
+  const T = team(seat);
+  if (st.trickNo === 0) for (let s = 0; s < 4; s++) if (!st.decl[s].length) st.decl[s] = findDeclarations(st.hands[s], b);
+  const ok = claimIsValid(st, seat);
+  st.claim = { seat, ok, cards: sortHand(st.hands[seat], b) };
+  ev(st, seat, 'Свалям!');
+  if (ok && b !== 'NT') {
+    for (const su of SUITS) {
+      if ((b === 'AT' || su === b) && st.hands[seat].includes('K' + su) && st.hands[seat].includes('Q' + su)) st.belot[T] += 20;
+    }
+  }
+  const remaining = st.hands.flat();
+  const winTeam = ok ? T : 1 - T;
+  st.trickPts[winTeam] += remaining.reduce((a, c) => a + cardPoints(c, b), 0) + 10;
+  st.tricksWon[winTeam] += 8 - st.trickNo;
+  (st.played = st.played || []).push(...remaining);
+  st.hands = [[], [], [], []];
+  st.trickNo = 8;
+  st.lastTrick = null;
+  if (!ok) st.claimFail = T;
+  scoreHand(st);
+  return st;
+}
+
 // ---------- scoring ----------
 function seqKey(d) { return Math.min(d.len, 5) * 100 + d.len * 10 + d.top; }
 
@@ -271,7 +335,12 @@ export function scoreHand(st) {
   let final = [...r];
   let outcome = 'made';
   let hangNext = 0;
-  if (st.contract.mult > 1) {
+  if (st.claimFail != null) {
+    const cf = st.claimFail;
+    final = [0, 0];
+    final[1 - cf] = (r[0] + r[1]) * st.contract.mult;
+    outcome = 'claimFail';
+  } else if (st.contract.mult > 1) {
     const sum = (r[0] + r[1]) * st.contract.mult;
     final = [0, 0];
     if (r[ct] > r[ot]) final[ct] = sum;
@@ -291,7 +360,7 @@ export function scoreHand(st) {
   const carriedHang = st.hanging && gp[0] === gp[1] ? st.hanging : 0;
   st.hanging = hangGP + carriedHang;
   st.score = [st.score[0] + gp[0], st.score[1] + gp[1]];
-  st.result = { trickPts: st.trickPts, decl, belot: st.belot, capot, raw: r, final, gp, outcome, contract: st.contract };
+  st.result = { trickPts: st.trickPts, decl, belot: st.belot, capot, raw: r, final, gp, outcome, contract: st.contract, claim: st.claim };
   st.history.push({ handNo: st.handNo, gp, contract: st.contract, outcome });
   st.phase = 'handEnd';
   if ((st.score[0] >= 151 || st.score[1] >= 151) && st.score[0] !== st.score[1]) {
