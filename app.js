@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import * as E from './engine.js?v=202612081054';
-import * as BOT from './bot.js?v=202612081054';
+import * as E from './engine.js?v=202612052338';
+import * as BOT from './bot.js?v=202612052338';
 
 const SB_URL = 'https://tkusahzdmgwdcsrwtzfp.supabase.co';
 const SB_KEY = 'sb_publishable_DSgLIXJKAHC9FZ7_szMrGQ_r-zf3kub';
@@ -23,10 +23,7 @@ const store = {
 const me = { id: store.get('belotId') || rid(10), name: store.get('belotName') || '' };
 store.set('belotId', me.id);
 const tableId = new URLSearchParams(location.search).get('t');
-let isHost = false;            // decided at runtime: whoever has the table open first runs it
-let hostSince = 0;
-const quickClaim = !!tableId && store.get('belot-host-' + tableId) === me.id;
-let presenceSynced = false, takeoverTimer = null;
+let isHost = !!tableId && store.get('belot-host-' + tableId) === me.id;
 let G = null;            // shared game: { seats:[{id,name,bot}|null], st }
 let channel = null, online = new Set(), hostOnline = false, joined = false;
 let ui = { sel: null, dealtKey: '', lastTrickLen: 0, waitingSince: Date.now() };
@@ -63,64 +60,22 @@ function connect() {
   const sb = createClient(SB_URL, SB_KEY);
   channel = sb.channel('belot-' + tableId, { config: { broadcast: { self: false }, presence: { key: me.id } } });
   channel
-    .on('broadcast', { event: 'state' }, ({ payload }) => {
-      if (!payload?.G) return;
-      const earlier = payload.hs < hostSince || (payload.hs === hostSince && payload.hid < me.id);
-      if (isHost && !earlier) return;   // we are the rightful host; ignore a late duplicate
-      if (isHost) stepDown();
-      G = payload.G; render();
-    })
+    .on('broadcast', { event: 'state' }, ({ payload }) => { if (!isHost) { G = payload; render(); } })
     .on('broadcast', { event: 'act' }, ({ payload }) => { if (isHost) handleAct(payload.from, payload.a); })
     .on('broadcast', { event: 'hello' }, () => { if (isHost) pushState(); })
     .on('presence', { event: 'sync' }, () => {
       const ps = channel.presenceState();
       online = new Set(Object.keys(ps));
-      const hosts = Object.entries(ps).flatMap(([k, a]) => a.filter(p => p.host).map(p => ({ k, since: p.since || 0 })));
-      hostOnline = hosts.length > 0;
-      presenceSynced = true;
-      // two hosts at once (rare race): the one who started earlier keeps the table
-      if (isHost && hosts.some(h => h.k !== me.id && (h.since < hostSince || (h.since === hostSince && h.k < me.id)))) stepDown();
-      if (!hostOnline && !isHost) planTakeover(1800 + Math.random() * 1200);
+      hostOnline = Object.values(ps).some(a => a.some(p => p.host));
       render();
     })
     .subscribe(async status => {
       if (status === 'SUBSCRIBED') {
-        await channel.track({ host: false, name: me.name });
-        channel.send({ type: 'broadcast', event: 'hello', payload: {} });
-        planTakeover(quickClaim ? 900 : 1800 + Math.random() * 900);
+        await channel.track({ host: isHost, name: me.name });
+        if (isHost) pushState(); else channel.send({ type: 'broadcast', event: 'hello', payload: {} });
       }
     });
   setInterval(() => { if (!isHost && !G && channel) channel.send({ type: 'broadcast', event: 'hello', payload: {} }); }, 3000);
-}
-function planTakeover(ms) {
-  clearTimeout(takeoverTimer);
-  takeoverTimer = setTimeout(() => {
-    if (isHost) return;
-    if (!presenceSynced) return planTakeover(800);
-    if (hostOnline) return;
-    becomeHost();
-  }, ms);
-}
-function becomeHost() {
-  if (isHost) return;
-  isHost = true; hostSince = Date.now();
-  store.set('belot-host-' + tableId, me.id);
-  if (!G) { try { G = JSON.parse(store.get('belot-g-' + tableId)); } catch {} }
-  if (!G || !G.st) G = { seats: [null, null, null, null], st: E.newGame(0) };
-  if (G.st.phase === 'redeal') E.nextHand(G.st);
-  if (me.name && mySeat() < 0 && G.st.phase === 'lobby') {
-    const free = G.seats.findIndex(x => !x);
-    if (free >= 0) G.seats[free] = { id: me.id, name: me.name };
-  }
-  channel?.track({ host: true, since: hostSince, name: me.name });
-  pushState();
-  scheduleBots();
-}
-function stepDown() {
-  isHost = false; hostSince = 0;
-  clearTimeout(botTimer);
-  store.set('belot-host-' + tableId, '');
-  channel?.track({ host: false, name: me.name });
 }
 function send(a) {
   if (isHost) handleAct(me.id, a);
@@ -129,7 +84,7 @@ function send(a) {
 function pushState() {
   if (!isHost || !G) return;
   store.set('belot-g-' + tableId, JSON.stringify(G));
-  channel?.send({ type: 'broadcast', event: 'state', payload: { G, hid: me.id, hs: hostSince } });
+  channel?.send({ type: 'broadcast', event: 'state', payload: G });
   render();
 }
 
@@ -253,15 +208,9 @@ function renderLanding() {
     <div class="logo">Bel<span>o</span>tski</div>
     <div class="sub">Маса само за вас четиримата. Създай маса, прати линка на аверите и сядайте.</div>
     <input class="name" id="nm" placeholder="Твоето име" maxlength="16" value="${esc(me.name)}">
-    <input class="name" id="tb" placeholder="Име на масата, напр. aveite" maxlength="24" value="${esc(store.get('belotLastTable') || '')}">
-    <div class="sub" style="font-size:13px;margin-top:-8px">Една и съща маса = един и същ линк. Латински букви и цифри.</div>
     <div class="err" id="err"></div>
-    <button class="btn" data-act="create">Влез в масата</button>
+    <button class="btn" data-act="create">Нова маса</button>
   </div>`;
-}
-function tableSlug(x) {
-  const tr = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sht', ъ: 'a', ь: 'y', ю: 'yu', я: 'ya' };
-  return String(x || '').toLowerCase().split('').map(c => tr[c] ?? c).join('').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
 }
 function renderName() {
   $app.innerHTML = `<div class="center">
@@ -276,7 +225,7 @@ function renderName() {
 function renderWaiting() {
   const long = Date.now() - ui.waitingSince > 5000;
   $app.innerHTML = `<div class="center"><div class="logo">Bel<span>o</span>tski</div>
-    <div class="sub">${long ? 'Връзката се бави. Провери интернета си.' : 'Свързване с масата…'}</div></div>`;
+    <div class="sub">${long && !hostOnline ? 'Масата е затворена в момента. Помоли този, който я създаде, да отвори линка.' : 'Свързване с масата…'}</div></div>`;
   if (!long) setTimeout(render, 5200);
 }
 
@@ -306,7 +255,7 @@ function renderLobby() {
   $app.innerHTML = `<div class="center" style="gap:12px">
     <div class="logo" style="font-size:34px">Bel<span>o</span>tski</div>
     <div class="link-box"><code>${esc(link)}</code><button class="btn small" data-act="copy">Копирай</button></div>
-    <div class="sub" style="font-size:14px">Това е постоянният линк на масата <b>${esc(tableId)}</b>. Запазете го и влизайте винаги през него. Партньорът ти седи срещу теб.</div>
+    <div class="sub" style="font-size:14px">Партньорът ти седи срещу теб.</div>
     <div class="lobby-table"><div class="felt"></div>${seats}</div>
     ${isHost
       ? (filled === 4 ? `<button class="btn" data-act="start">Започни играта</button>` : `<div class="sub">Чакаме още ${4 - filled}. Можеш да сложиш бот на празно място.</div>`)
@@ -658,8 +607,7 @@ $app.addEventListener('click', e => {
     if (!nm) { document.getElementById('err').textContent = 'Напиши име, за да влезеш'; return; }
     me.name = nm.slice(0, 16); store.set('belotName', me.name);
     if (act === 'create') {
-      const t = tableSlug(document.getElementById('tb')?.value) || rid(6);
-      store.set('belotLastTable', t);
+      const t = rid(6);
       store.set('belot-host-' + t, me.id);
       location.href = location.pathname + '?t=' + t;
       return;
@@ -695,7 +643,14 @@ addEventListener('resize', () => G && render());
 
 // ---------------- boot ----------------
 if (tableId) {
-  store.set('belotLastTable', tableId);
+  if (isHost) {
+    try { G = JSON.parse(store.get('belot-g-' + tableId)); } catch {}
+    if (!G) G = { seats: [null, null, null, null], st: E.newGame(0) };
+    if (G.st.phase === 'redeal') E.nextHand(G.st);
+  }
   if (me.name) { joined = true; connect(); }
+  // host auto-sits on first open
+  if (isHost && me.name && mySeat() < 0 && G.st.phase === 'lobby') G.seats[0] = { id: me.id, name: me.name };
+  if (isHost) setTimeout(scheduleBots, 500);
 }
 render();
