@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import * as E from './engine.js?v=202612052338';
-import * as BOT from './bot.js?v=202612052338';
+import * as E from './engine.js?v=202612081326';
+import * as BOT from './bot.js?v=202612081326';
 
 const SB_URL = 'https://tkusahzdmgwdcsrwtzfp.supabase.co';
 const SB_KEY = 'sb_publishable_DSgLIXJKAHC9FZ7_szMrGQ_r-zf3kub';
