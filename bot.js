@@ -1,5 +1,5 @@
 // Simple but sensible belot bot: hand-strength bidding, trump pulling, partner awareness, card memory.
-import * as E from './engine.js?v=202612052338';
+import * as E from './engine.js?v=202612081054';
 const { rank, suit, team, isTrump, cardPoints, SUITS, BIDS } = E;
 const TRUMP_ORDER = ['7', '8', 'Q', 'K', '10', 'A', '9', 'J'];
 const PLAIN_ORDER = ['7', '8', '9', 'J', 'Q', 'K', '10', 'A'];
