@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import * as E from './engine.js?v=202612081326';
-import * as BOT from './bot.js?v=202612081326';
+import * as E from './engine.js?v=202612102208';
+import * as BOT from './bot.js?v=202612102208';
 
 const SB_URL = 'https://tkusahzdmgwdcsrwtzfp.supabase.co';
 const SB_KEY = 'sb_publishable_DSgLIXJKAHC9FZ7_szMrGQ_r-zf3kub';
@@ -580,7 +580,7 @@ function overlay(st, seats, myTeam, ms) {
   const row = (label, a) => `<tr><td>${label}</td><td>${a[T]}</td><td>${a[O]}</td></tr>`;
   const capot = [0, 1].map(t => r.capot === t ? 90 : 0);
   let body = `<table><tr><th></th><th>Ние</th><th>Вие</th></tr>
-    ${row('Взятки', r.trickPts)}${row('Анонси', r.decl)}${row('Белот', r.belot)}${r.capot >= 0 ? row('Капо', capot) : ''}
+    ${row('Ръце', r.trickPts)}${row('Анонси', r.decl)}${row('Белот', r.belot)}${r.capot >= 0 ? row('Капо', capot) : ''}
     <tr class="tot"><td>Точки</td><td>+${r.gp[T]}</td><td>+${r.gp[O]}</td></tr>
     <tr class="tot"><td>Общо</td><td>${st.score[T]}</td><td>${st.score[O]}</td></tr></table>`;
   if (r.declList?.length) {
